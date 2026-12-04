@@ -43,20 +43,32 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.bump_version.outputs.new_tag }}
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.26.0
+          run_install: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '20.x'
+          node-version: '26.x'
           registry-url: 'https://registry.npmjs.org'
-      - run: npm i
+          cache: 'pnpm'
+      - name: Install dependencies
+        run: pnpm install
         env:
+          # node-addon-api on newer toolchains requires an explicit exceptions mode;
+          # @nonth/pcsclite's binding.gyp does not set one yet.
           CXXFLAGS: -DNODE_ADDON_API_DISABLE_CPP_EXCEPTIONS
           CPPFLAGS: -DNODE_ADDON_API_DISABLE_CPP_EXCEPTIONS
-      - run: npm run test -- --coverage --no-watch
+      - name: Test
+        run: pnpm test:ci
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-      - run: npm run build
-      - run: npm publish --provenance --access public
+      - name: Build
+        run: pnpm build
+      - name: Publish
+        run: pnpm publish --provenance --access public --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_PUBLISH_TOKEN }}
