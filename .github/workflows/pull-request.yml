@@ -9,9 +9,10 @@ jobs:
       matrix:
         node-version: [ 24, 26 ]
     steps:
-      - name: Install libpcsclite-dev
+      - name: Install PC/SC build dependencies
         run: |
-          sudo apt install -y libpcsclite-dev
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libpcsclite-dev
       - uses: actions/checkout@v7
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -36,6 +37,11 @@ jobs:
           cache: 'pnpm'
       - name: Install dependencies
         run: pnpm install
+        env:
+          # node-addon-api on Node 24+ requires an explicit exceptions mode;
+          # @nonth/pcsclite's binding.gyp does not set one yet.
+          CXXFLAGS: -DNODE_ADDON_API_DISABLE_CPP_EXCEPTIONS
+          CPPFLAGS: -DNODE_ADDON_API_DISABLE_CPP_EXCEPTIONS
       - name: Test
         run: pnpm test:ci
       - name: Report Coverage

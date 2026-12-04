@@ -34,9 +34,10 @@ jobs:
     needs: bump_version
     runs-on: ubuntu-latest
     steps:
-      - name: Install libpcsclite-dev
+      - name: Install PC/SC build dependencies
         run: |
-          sudo apt install -y libpcsclite-dev
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libpcsclite-dev
       - name: Checking out tagged version
         run: echo "${{ needs.bump_version.outputs.new_tag }}"
       - uses: actions/checkout@v7
@@ -47,6 +48,9 @@ jobs:
           node-version: '20.x'
           registry-url: 'https://registry.npmjs.org'
       - run: npm i
+        env:
+          CXXFLAGS: -DNODE_ADDON_API_DISABLE_CPP_EXCEPTIONS
+          CPPFLAGS: -DNODE_ADDON_API_DISABLE_CPP_EXCEPTIONS
       - run: npm run test -- --coverage --no-watch
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v7
