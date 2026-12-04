@@ -12,14 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.ref }}
       - name: Print package.json
         run: cat ./package.json
       - name: Automated Version Bump
         id: versioning
-        uses: phips28/gh-action-bump-version@v11.0.7
+        uses: phips28/gh-action-bump-version@v12.0.2
         with:
           tag-prefix: 'v'
         env:
@@ -39,17 +39,17 @@ jobs:
           sudo apt install -y libpcsclite-dev
       - name: Checking out tagged version
         run: echo "${{ needs.bump_version.outputs.new_tag }}"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.bump_version.outputs.new_tag }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '20.x'
           registry-url: 'https://registry.npmjs.org'
       - run: npm i
       - run: npm run test -- --coverage --no-watch
       - name: Upload coverage reports to Codecov
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
       - run: npm run build

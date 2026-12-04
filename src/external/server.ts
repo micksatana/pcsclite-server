@@ -1,6 +1,10 @@
-import fastify, { FastifyInstance } from 'fastify';
-import { memoryAdapter } from '../adapters';
-import { handleGetByUid, handleLatestCards, handleStatus } from '../handlers';
+import fastify, { type FastifyInstance } from 'fastify';
+
+import { memoryAdapter } from '../adapters/memory-adapter.ts';
+import { handleGetByUid } from '../handlers/cards/get-by-uid.ts';
+import { handleLatestCards } from '../handlers/cards/latest.ts';
+import { handleStatus } from '../handlers/status.ts';
+import '../types/fastify-adapters.ts';
 
 export const registerAllRoutes = (server: FastifyInstance) => {
   server.get('/status', handleStatus);

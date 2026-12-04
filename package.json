@@ -5,13 +5,17 @@
   "type": "module",
   "main": "dist/lib.cjs",
   "types": "src/index.ts",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "dev": "vite-node src/dev.ts",
+    "dev": "node --watch src/dev.ts",
     "coverage": "vitest --no-watch --coverage --coverage.reporter=text",
     "test": "vitest",
     "test:ci": "vitest --no-watch --coverage.enabled=true --coverage.reporter=json-summary",
     "build": "rollup -c",
-    "postinstall": "npm run build"
+    "typecheck": "tsc --noEmit",
+    "prepare": "npm run build"
   },
   "keywords": [
     "api",
@@ -26,28 +30,28 @@
     "url": "https://github.com/micksatana/pcsclite-server"
   },
   "license": "MIT",
-  "packageManager": "pnpm@10.11.0",
-  "peerDependencies": {
-    "@rollup/plugin-commonjs": "^28.0.2",
-    "@rollup/plugin-json": "^6.1.0",
-    "@rollup/plugin-node-resolve": "^16.0.0",
-    "@rollup/plugin-terser": "^0.4.4",
-    "@rollup/plugin-typescript": "^12.1.2",
-    "@types/supertest": "^6.0.2",
-    "@vitest/coverage-v8": "^3.0.7",
-    "fastify": "^5.3.2",
-    "glob": "^11.0.1",
-    "iconv-lite": "^0.6.3",
-    "pcsclite": "^1.0.1",
-    "rollup": "^4.34.8",
-    "supertest": "^7.0.0",
-    "tslib": "^2.8.1",
-    "vite-node": "^3.0.7",
-    "vitest": "^3.0.7"
+  "dependencies": {
+    "@nonth/pcsclite": "^0.6.2",
+    "iconv-lite": "^0.7.3"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "pcsclite"
-    ]
+  "peerDependencies": {
+    "fastify": "^5.3.2"
+  },
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "^29.0.3",
+    "@rollup/plugin-json": "^6.1.0",
+    "@rollup/plugin-node-resolve": "^16.0.3",
+    "@rollup/plugin-terser": "^1.0.2",
+    "@rollup/plugin-typescript": "^12.3.1",
+    "@types/node": "^26.6.11",
+    "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "fastify": "^5.12.8",
+    "rollup": "^4.69.3",
+    "supertest": "^7.3.2",
+    "tslib": "^2.9.1",
+    "@typescript/native": "npm:typescript@~7.0.2",
+    "typescript": "npm:@typescript/typescript6@~6.0.2",
+    "vitest": "^5.1.2"
   }
 }

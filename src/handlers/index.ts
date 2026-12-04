@@ -1,2 +1,2 @@
-export * from './cards';
-export * from './status';
+export * from './cards/index.ts';
+export * from './status.ts';

@@ -1,2 +1,2 @@
-export * from './pcsclite';
-export * from './server';
+export * from './pcsclite.ts';
+export * from './server.ts';

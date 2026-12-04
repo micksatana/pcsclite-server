@@ -1,9 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CardReader } from 'pcsclite';
+import type { CardReader } from '@nonth/pcsclite';
 import fastify from 'fastify';
 
+import '../types/fastify-adapters.ts';
 import {
+  isCardGoneError,
   onDisconnectCallbackWith,
   onReaderConnectedWith,
   onReaderDetectedWith,
@@ -14,10 +16,10 @@ import {
   onTransmitResponseDataWith,
   rejectTimeoutWith,
   transmitWith,
-} from './pcsclite';
-import * as Delay from '../utils/delay';
-import * as UseCase from '../use-cases/thai-id-card';
-import { StandardCommands } from '../entities';
+} from './pcsclite.ts';
+import * as Delay from '../utils/delay.ts';
+import * as UseCase from '../use-cases/thai-id-card.ts';
+import { StandardCommands } from '../entities/apdu-commands.ts';
 
 describe('onStatusChangedWith', () => {
   const server = fastify({ logger: true });
@@ -25,40 +27,58 @@ describe('onStatusChangedWith', () => {
   const reader: CardReader = {
     SCARD_STATE_EMPTY: 16,
     SCARD_STATE_PRESENT: 32,
+    SCARD_STATE_CHANGED: 2,
+    SCARD_LEAVE_CARD: 0,
+    SCARD_RESET_CARD: 1,
     name: 'reader',
     state: 0,
+    connected: false,
     on: vi.fn(),
     connect: vi.fn(),
-    disconnect: vi.fn(),
+    disconnect: vi.fn(
+      (
+        dispositionOrCb?: number | (() => void),
+        cb?: (err?: Error) => void
+      ) => {
+        if (typeof dispositionOrCb === 'function') {
+          dispositionOrCb();
+        } else {
+          cb?.();
+        }
+      }
+    ),
   };
   const status = { state: 18 };
   const info = vi.spyOn(server.log, 'info').mockImplementation(() => {});
-  server['adapters'] = {
+  server.adapters = {
     data: {
       set: vi.fn(),
+      get: vi.fn(),
+      latest: vi.fn().mockResolvedValue(null),
     },
   };
 
   beforeAll(() => {
-    // Ensure no delay during tests
-    vi.spyOn(Delay, 'delay').mockResolvedValue(undefined);
+    vi.spyOn(Delay, 'delay').mockResolvedValue(true);
   });
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  describe('when no change', () => {
+  describe('when initial empty status', () => {
     beforeEach(async () => {
+      reader.state = undefined as unknown as number;
+      status.state = 18;
       await onStatusChangedWith(server)(reader)(status);
     });
 
     it('just log info', () => {
       expect(server.log.info).toBeCalledWith(
-        `${reader.name}: state[${reader.state},${status.state}]`
+        `${reader.name}: state[0,${status.state}]`
       );
-      expect(reader.disconnect).toBeCalled();
-      expect(server['adapters'].data.set).toBeCalledWith();
+      expect(reader.disconnect).not.toBeCalled();
+      expect(server.adapters.data.set).not.toBeCalled();
     });
   });
 
@@ -66,7 +86,11 @@ describe('onStatusChangedWith', () => {
     beforeEach(async () => {
       reader.state = 18;
       status.state = 34;
-      await onStatusChangedWith(server)(reader)(status);
+      (reader as { connected?: boolean }).connected = false;
+      onStatusChangedWith(server)(reader)(status);
+      await vi.waitFor(() => {
+        expect(reader.connect).toBeCalled();
+      });
     });
 
     it('log info', () => {
@@ -83,7 +107,10 @@ describe('onStatusChangedWith', () => {
     beforeEach(async () => {
       reader.state = 290;
       status.state = 18;
-      await onStatusChangedWith(server)(reader)(status);
+      onStatusChangedWith(server)(reader)(status);
+      await vi.waitFor(() => {
+        expect(reader.disconnect).toBeCalled();
+      });
     });
 
     it('log info', () => {
@@ -92,7 +119,7 @@ describe('onStatusChangedWith', () => {
       );
       expect(server.log.info).toBeCalledWith(`${reader.name}: card removed`);
       expect(reader.disconnect).toBeCalled();
-      expect(server['adapters'].data.set).toBeCalledWith();
+      expect(server.adapters.data.set).toBeCalledWith();
     });
   });
 });
@@ -100,12 +127,24 @@ describe('onStatusChangedWith', () => {
 describe('transmitWith', () => {
   const server = fastify({ logger: true });
   // @ts-expect-error
-  const reader: CardReader = { name: 'reader', transmit: vi.fn() };
+  const reader: CardReader = {
+    name: 'reader',
+    transmit: vi.fn(
+      (
+        _data: Buffer,
+        _len: number,
+        _protocol: number,
+        cb: (err: Error | null, data: Buffer) => void
+      ) => {
+        cb(null, Buffer.from([0x90, 0x00]));
+      }
+    ),
+  };
 
-  it('set transmit function correctly when specify a length', () => {
+  it('set transmit function correctly when specify a length', async () => {
     const data = [1, 2];
     const protocol = 1;
-    transmitWith(server)(reader)(protocol)(data, 2);
+    await transmitWith(server)(reader)(protocol)(data, 2);
     expect(reader.transmit).toBeCalledWith(
       Buffer.from(data),
       2,
@@ -114,13 +153,13 @@ describe('transmitWith', () => {
     );
   });
 
-  it('set transmit function correctly when NOT specify a length', () => {
+  it('set transmit function correctly when NOT specify a length', async () => {
     const data = [1, 2];
     const protocol = 1;
-    transmitWith(server)(reader)(protocol)(data);
+    await transmitWith(server)(reader)(protocol)(data);
     expect(reader.transmit).toBeCalledWith(
       Buffer.from(data),
-      data.length + 2,
+      258,
       protocol,
       expect.any(Function)
     );
@@ -180,6 +219,32 @@ describe('onTransmitResponseDataWith', () => {
     it('log error', () => {
       expect(logError).toBeCalledWith(`${reader.name}: ${error.message}`);
       expect(reader.disconnect).toBeCalled();
+    });
+  });
+
+  describe('when card is removed mid-transmit', () => {
+    const message =
+      'SCardTransmit error: The supplied handle was invalid.\r\n(0x80100003)';
+    const error = new Error(message);
+    const buffer = Buffer.from('');
+    const logInfo = vi.spyOn(server.log, 'info').mockImplementation(() => {});
+
+    beforeAll(() => {
+      vi.mocked(reader.disconnect).mockClear();
+      vi.mocked(logError).mockClear();
+      vi.mocked(reject).mockClear();
+      onTransmitResponseDataWith(server)(reader)(protocol)(resolve, reject)(
+        error,
+        buffer
+      );
+    });
+
+    it('rejects quietly without disconnect/error log', () => {
+      expect(isCardGoneError(message)).toBe(true);
+      expect(reject).toBeCalledWith(message);
+      expect(reader.disconnect).not.toBeCalled();
+      expect(logError).not.toBeCalled();
+      expect(logInfo).not.toBeCalled();
     });
   });
 
@@ -271,9 +336,11 @@ describe('onReaderConnectedWith', () => {
     transmit: vi.fn(),
   };
   const logError = vi.spyOn(server.log, 'error').mockImplementation(() => {});
-  server['adapters'] = {
+  server.adapters = {
     data: {
       set: vi.fn(),
+      get: vi.fn(),
+      latest: vi.fn(),
     },
   };
 
@@ -292,30 +359,32 @@ describe('onReaderConnectedWith', () => {
 
   describe('when no error', () => {
     describe('and able to scan', () => {
-      beforeAll(() => {
-        vi.spyOn(UseCase, 'scanThaiIdCard').mockResolvedValue(
-          {} as UseCase.ThaiIdCard
-        );
-        onReaderConnectedWith(server)(reader)(null, 1);
+      beforeAll(async () => {
+        vi.spyOn(UseCase, 'scanThaiIdCard').mockResolvedValue({
+          uid: 'abc',
+        } as UseCase.ThaiIdCard);
+        await onReaderConnectedWith(server)(reader)(null, 1);
       });
 
       it('set data', () => {
         expect(UseCase.scanThaiIdCard).toBeCalled();
-        expect(server['adapters'].data.set).toBeCalledWith({});
+        expect(server.adapters.data.set).toBeCalledWith({ uid: 'abc' });
       });
     });
 
     describe('and failed to scan', () => {
-      beforeAll(() => {
+      beforeAll(async () => {
+        vi.mocked(server.adapters.data.set).mockClear();
         vi.spyOn(UseCase, 'scanThaiIdCard').mockRejectedValue(
           new Error('some error')
         );
-        onReaderConnectedWith(server)(reader)(null, 1);
+        await onReaderConnectedWith(server)(reader)(null, 1);
       });
 
-      it('set data', () => {
+      it('keeps previous data', () => {
         expect(UseCase.scanThaiIdCard).toBeCalled();
-        expect(server['adapters'].data.set).toBeCalledWith();
+        expect(server.adapters.data.set).not.toBeCalled();
+        expect(logError).toBeCalled();
       });
     });
   });
