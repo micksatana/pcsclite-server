@@ -1,10 +1,11 @@
 import type { RouteHandlerMethod } from 'fastify';
-import { version } from '../../package.json';
 
-export const handleStatus: RouteHandlerMethod = async (request, reply) => {
+import packageJson from '../../package.json' with { type: 'json' };
+
+export const handleStatus: RouteHandlerMethod = async (_request, reply) => {
   reply.code(200).send({
     status: 'OK',
-    version,
+    version: packageJson.version,
   });
   return;
 };

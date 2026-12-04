@@ -1,11 +1,8 @@
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 
-import {
-  ApduCommands,
-  ApduSpec,
-  Identifiable,
-  LocaleString,
-} from '../entities';
+import { ApduCommands, type ApduSpec } from '../entities/apdu-commands.ts';
+import type { Identifiable } from '../entities/identifiable.ts';
+import type { LocaleString } from '../entities/locale-string.ts';
 
 export interface ThaiIdAttributes {
   citizenId: string;
@@ -87,107 +84,128 @@ export const standardizeThaiDate = (thaiDate: string) => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
+export type ScanThaiIdCardOptions = {
+  /**
+   * Called as soon as identity fields are ready, again after remaining text
+   * fields, and once more when the portrait is finished (if photo is enabled).
+   */
+  onPartial?: (card: ThaiIdCard) => void | Promise<void>;
+  /**
+   * Read portrait image (~20 APDUs). Default true. Text is published via
+   * onPartial before photo starts so /cards/latest is usable early.
+   */
+  photo?: boolean;
+};
+
 export const scanThaiIdCard = async (
-  transmit: (
-    data: number[],
-    resultLength?: number
-  ) => Promise<Buffer<ArrayBufferLike>>,
-  decode: (buffer: Buffer, encoding: string) => string
+  transmit: (data: number[], resultLength?: number) => Promise<Buffer>,
+  decode: (buffer: Buffer, encoding: string) => string,
+  options: ScanThaiIdCardOptions = {}
 ) => {
-  const selectBuffer = (await transmit(
-    ThaiIdCardApduCommands.select
-  )) as Buffer<ArrayBufferLike>;
+  const { onPartial, photo = true } = options;
+
+  // SELECT has no Le; request a full FCI buffer so "TH" is not truncated.
+  const selectBuffer = await transmit(ThaiIdCardApduCommands.select, 258);
 
   // If it's Thai ID Card
-  if (selectBuffer.toString().includes('TH')) {
-    let buffer = await transmit(ThaiIdCardApduCommands.citizenId as number[]);
-    const citizenId = buffer.toString().trim();
+  if (!selectBuffer.toString().includes('TH')) {
+    return;
+  }
 
-    buffer = await transmit(ThaiIdCardApduCommands.fullNameTh as number[]);
-    const fullNameTh = decode(cleanUpFieldBuffer(buffer), 'tis620')
-      .toString()
-      .trim();
-    const [prefixTh, firstNameTh, middleNameTh, lastNameTh] =
-      fullNameTh.split('#');
-    const prefix: LocaleString = {
-      th: prefixTh,
-    };
-    const firstName: LocaleString = {
-      th: firstNameTh,
-    };
-    const middleName: LocaleString = {
-      th: middleNameTh,
-    };
-    const lastName: LocaleString = {
-      th: lastNameTh,
-    };
+  let buffer = await transmit(ThaiIdCardApduCommands.citizenId as number[]);
+  const citizenId = buffer.toString().trim();
 
-    buffer = await transmit(ThaiIdCardApduCommands.fullNameEn as number[]);
-    const fullNameEn = cleanUpFieldBuffer(buffer).toString().trim();
-    const [prefixEn, firstNameEn, middleNameEn, lastNameEn] =
-      fullNameEn.split('#');
-    prefix.en = prefixEn;
-    firstName.en = firstNameEn;
-    middleName.en = middleNameEn;
-    lastName.en = lastNameEn;
+  buffer = await transmit(ThaiIdCardApduCommands.fullNameTh as number[]);
+  const fullNameTh = decode(cleanUpFieldBuffer(buffer), 'tis620')
+    .toString()
+    .trim();
+  const [prefixTh, firstNameTh, middleNameTh, lastNameTh] =
+    fullNameTh.split('#');
+  const prefix: LocaleString = { th: prefixTh };
+  const firstName: LocaleString = { th: firstNameTh };
+  const middleName: LocaleString = { th: middleNameTh };
+  const lastName: LocaleString = { th: lastNameTh };
 
-    buffer = await transmit(ThaiIdCardApduCommands.dateOfBirth as number[]);
-    const dateOfBirth = standardizeThaiDate(buffer.toString().trim());
+  buffer = await transmit(ThaiIdCardApduCommands.fullNameEn as number[]);
+  const fullNameEn = cleanUpFieldBuffer(buffer).toString().trim();
+  const [prefixEn, firstNameEn, middleNameEn, lastNameEn] =
+    fullNameEn.split('#');
+  prefix.en = prefixEn;
+  firstName.en = firstNameEn;
+  middleName.en = middleNameEn;
+  lastName.en = lastNameEn;
 
-    buffer = await transmit(ThaiIdCardApduCommands.sex as number[]);
-    const sex = buffer.toString().trim();
+  // Publish identity ASAP so hosts can use /cards/latest before slower fields/photo.
+  const card: ThaiIdCard = {
+    uid: crypto.createHash('md5').update(citizenId).digest('hex').toString(),
+    citizenId,
+    prefix,
+    firstName,
+    middleName,
+    lastName,
+    dateOfBirth: '',
+    sex: '',
+    issuer: '',
+    dateOfIssue: '',
+    dateOfExpiry: '',
+    houseNo: '',
+    villageNo: '',
+    lane: '',
+    road: '',
+    subdistrict: '',
+    district: '',
+    province: '',
+    photo: '',
+  };
+  await onPartial?.(card);
 
-    buffer = await transmit(ThaiIdCardApduCommands.issuer as number[]);
-    const issuer = decode(cleanUpFieldBuffer(buffer), 'tis620')
-      .toString()
-      .trim();
+  buffer = await transmit(ThaiIdCardApduCommands.dateOfBirth as number[]);
+  card.dateOfBirth = standardizeThaiDate(buffer.toString().trim());
 
-    buffer = await transmit(ThaiIdCardApduCommands.dateOfIssue as number[]);
-    const dateOfIssue = standardizeThaiDate(buffer.toString().trim());
+  buffer = await transmit(ThaiIdCardApduCommands.sex as number[]);
+  card.sex = buffer.toString().trim();
 
-    buffer = await transmit(ThaiIdCardApduCommands.dateOfExpiry as number[]);
-    const dateOfExpiry = standardizeThaiDate(buffer.toString().trim());
+  buffer = await transmit(ThaiIdCardApduCommands.issuer as number[]);
+  card.issuer = decode(cleanUpFieldBuffer(buffer), 'tis620').toString().trim();
 
-    buffer = await transmit(ThaiIdCardApduCommands.address as number[]);
-    const [houseNo, villageNo, lane, road, , subdistrict, district, province] =
-      decode(cleanUpFieldBuffer(buffer), 'tis620').toString().trim().split('#');
-    let photoBuffer = Buffer.from([]);
+  buffer = await transmit(ThaiIdCardApduCommands.dateOfIssue as number[]);
+  card.dateOfIssue = standardizeThaiDate(buffer.toString().trim());
 
-    for (let i = 0; i < ThaiIdCardApduCommands.photos.length; i++) {
-      const photoApdu = ThaiIdCardApduCommands.photos[i];
+  buffer = await transmit(ThaiIdCardApduCommands.dateOfExpiry as number[]);
+  card.dateOfExpiry = standardizeThaiDate(buffer.toString().trim());
 
-      buffer = await transmit(photoApdu as number[]);
-      const tmp = new Uint8Array(photoBuffer.byteLength + buffer.byteLength);
-      tmp.set(new Uint8Array(photoBuffer), 0);
-      tmp.set(new Uint8Array(buffer), photoBuffer.byteLength);
+  buffer = await transmit(ThaiIdCardApduCommands.address as number[]);
+  const [houseNo, villageNo, lane, road, , subdistrict, district, province] =
+    decode(cleanUpFieldBuffer(buffer), 'tis620').toString().trim().split('#');
+  card.houseNo = houseNo;
+  card.villageNo = villageNo;
+  card.lane = lane;
+  card.road = road;
+  card.subdistrict = subdistrict;
+  card.district = district;
+  card.province = province;
 
-      photoBuffer = Buffer.concat([photoBuffer, buffer]);
-    }
+  await onPartial?.(card);
 
-    const photo = photoBuffer.toString('base64');
-
-    const card: ThaiIdCard = {
-      uid: crypto.createHash('md5').update(citizenId).digest('hex').toString(),
-      citizenId,
-      prefix,
-      firstName,
-      middleName,
-      lastName,
-      dateOfBirth,
-      sex,
-      issuer,
-      dateOfIssue,
-      dateOfExpiry,
-      houseNo,
-      villageNo,
-      lane,
-      road,
-      subdistrict,
-      district,
-      province,
-      photo,
-    };
-
+  if (!photo) {
     return card;
   }
+
+  let photoBuffer = Buffer.from([]);
+
+  for (let i = 0; i < ThaiIdCardApduCommands.photos.length; i++) {
+    const photoApdu = ThaiIdCardApduCommands.photos[i];
+
+    buffer = await transmit(photoApdu as number[]);
+    const tmp = new Uint8Array(photoBuffer.byteLength + buffer.byteLength);
+    tmp.set(new Uint8Array(photoBuffer), 0);
+    tmp.set(new Uint8Array(buffer), photoBuffer.byteLength);
+
+    photoBuffer = Buffer.concat([photoBuffer, buffer]);
+  }
+
+  card.photo = photoBuffer.toString('base64');
+  await onPartial?.(card);
+
+  return card;
 };

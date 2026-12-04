@@ -7,21 +7,23 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [20]
+        node-version: [ 24, 26 ]
     steps:
-      - name: Install libpcsclite-dev
+      - name: Install PC/SC build dependencies
         run: |
-          sudo apt install -y libpcsclite-dev
-      - uses: actions/checkout@v4
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libpcsclite-dev
+      - uses: actions/checkout@v7
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
+          version: 12.26.0
           run_install: false
       - name: Get pnpm store directory
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         name: Setup pnpm cache
         with:
           path: ${{ env.STORE_PATH }}
@@ -29,12 +31,17 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'pnpm'
       - name: Install dependencies
         run: pnpm install
+        env:
+          # node-addon-api on Node 24+ requires an explicit exceptions mode;
+          # @nonth/pcsclite's binding.gyp does not set one yet.
+          CXXFLAGS: -DNODE_ADDON_API_DISABLE_CPP_EXCEPTIONS
+          CPPFLAGS: -DNODE_ADDON_API_DISABLE_CPP_EXCEPTIONS
       - name: Test
         run: pnpm test:ci
       - name: Report Coverage

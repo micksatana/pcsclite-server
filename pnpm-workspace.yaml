@@ -1,0 +1,3 @@
+allowBuilds:
+  '@nonth/pcsclite': true
+  esbuild: true

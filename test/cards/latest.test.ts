@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import req from 'supertest';
 
-import { createServer } from '../../src/external/server';
-import { memoryAdapter, ThaiIdCard } from '../../src';
+import { createServer } from '../../src/external/server.ts';
+import { memoryAdapter } from '../../src/adapters/memory-adapter.ts';
+import type { ThaiIdCard } from '../../src/use-cases/thai-id-card.ts';
 
 describe('GET /cards/latest', () => {
   const server = createServer();

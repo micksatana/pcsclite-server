@@ -15,11 +15,18 @@ export default defineConfig({
   },
   plugins: [
     typescript({
+      tsconfig: './tsconfig.json',
       include: ['src/**/*.ts'],
-      exclude: ['test/**/*.test.ts', 'vitest.config.ts'],
-      allowSyntheticDefaultImports: true,
-      resolveJsonModule: true,
-      target: 'es2015',
+      exclude: ['src/**/*.test.ts', 'src/dev.ts', 'vitest.config.ts'],
+      compilerOptions: {
+        module: 'ESNext',
+        moduleResolution: 'bundler',
+        noEmit: false,
+        allowImportingTsExtensions: false,
+        rewriteRelativeImportExtensions: true,
+        declaration: false,
+        declarationMap: false,
+      },
     }),
     json(),
     resolve(),
@@ -32,5 +39,13 @@ export default defineConfig({
       mangle: false,
     }),
   ],
-  external: ['crypto', 'fs', 'path', 'pcsclite'],
+  external: [
+    '@nonth/pcsclite',
+    'fastify',
+    'iconv-lite',
+    'crypto',
+    'node:crypto',
+    'fs',
+    'path',
+  ],
 });

@@ -1,1 +1,1 @@
-export * from './thai-id-card';
+export * from './thai-id-card.ts';

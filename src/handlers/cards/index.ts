@@ -1,2 +1,2 @@
-export * from './get-by-uid';
-export * from './latest';
+export * from './get-by-uid.ts';
+export * from './latest.ts';

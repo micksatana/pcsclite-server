@@ -1,4 +1,4 @@
-import { Transmittable } from './transmittable';
+import type { Transmittable } from './transmittable.ts';
 
 export type ApduSpec = {
   aid: number[];

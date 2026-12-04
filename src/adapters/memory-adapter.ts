@@ -1,16 +1,16 @@
-import { DataAdapter } from '../entities/data-adapter';
-import { ThaiIdCard } from '../use-cases/thai-id-card';
+import type { DataAdapter } from '../entities/data-adapter.ts';
+import type { ThaiIdCard } from '../use-cases/thai-id-card.ts';
 
 const _dict: {
   [uid: string]: ThaiIdCard;
 } = {};
-const _sequence: Array<string|null> = [];
+const _sequence: Array<string | null> = [];
 
 export type MemoryAdapter = DataAdapter<ThaiIdCard>;
 
 export const memoryAdapter: MemoryAdapter = {
   set: async (card?) => {
-    _sequence.filter(c => !!c);
+    _sequence.filter((c) => !!c);
 
     if (card) {
       _dict[card.uid] = card;
@@ -24,6 +24,10 @@ export const memoryAdapter: MemoryAdapter = {
   },
   latest: async () => {
     const latestUid = _sequence[_sequence.length - 1];
-    return latestUid ? _dict[latestUid] : null;
+    // Explicit null means "card removed" / cleared — do not fall back to older reads.
+    if (!latestUid) {
+      return null;
+    }
+    return _dict[latestUid] ?? null;
   },
 };

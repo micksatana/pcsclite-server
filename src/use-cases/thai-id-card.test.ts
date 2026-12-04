@@ -5,8 +5,8 @@ import {
   standardizeThaiDate,
   ThaiIdCardApduCommands,
   ThaiIdCardApduSpec,
-} from './thai-id-card';
-import { ApduCommands } from '../entities';
+} from './thai-id-card.ts';
+import { ApduCommands } from '../entities/apdu-commands.ts';
 
 describe('ThaiIdCardApduSpec', () => {
   it('contains correct bytes spec', () => {
@@ -135,10 +135,11 @@ describe('scanThaiIdCard', () => {
     });
 
     it('read Thai ID Card', async () => {
-      const card = await scanThaiIdCard(transmit, decode);
+      const card = await scanThaiIdCard(transmit, decode, { photo: true });
       expect(transmit).toHaveBeenNthCalledWith(
         1,
-        ThaiIdCardApduCommands.select
+        ThaiIdCardApduCommands.select,
+        258
       );
       expect(transmit).toHaveBeenNthCalledWith(
         2,

@@ -11,7 +11,7 @@ export class ApduCommandError extends Error {
   }
 }
 
-export const parseApduCommandError = (sw1, sw2) => {
+export const parseApduCommandError = (sw1: number, sw2: number) => {
   switch (sw1) {
     case 0x06:
       return new ApduCommandError('Class not supported.', 'error');
